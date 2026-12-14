@@ -221,3 +221,38 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# --- Project-Specific Ignores (ecommerce-aws-lakehouse) ---
+
+# Local environment secrets (never commit credentials)
+.env
+.env.*
+!.env.example
+
+# Raw datasets & local data exports
+data/raw/
+*.csv
+*.parquet
+
+# Terraform state, lockfiles & local providers
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!terraform.tfvars.example
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# dbt artifacts & credentials (for upcoming dbt models)
+dbt_ecommerce/target/
+dbt_ecommerce/dbt_packages/
+dbt_ecommerce/logs/
+profiles.yml
+
+# OS & editor files
+.DS_Store
+Thumbs.db
