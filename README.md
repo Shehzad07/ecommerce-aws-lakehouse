@@ -8,6 +8,7 @@ The pipeline simulates an OLTP source database seeded with the Brazilian E-Comme
 
 ## Project Structure
 
+```text
 ecommerce-aws-lakehouse/
 ├── infra/                          # Terraform configuration (main.tf, outputs.tf, variables.tf)
 ├── src/
@@ -24,6 +25,7 @@ ecommerce-aws-lakehouse/
 ├── docker-compose.yml              # Local PostgreSQL (postgres_oltp) & MinIO services
 ├── requirements.txt                # Python dependencies
 └── README.md
+```
 
 ---
 
@@ -62,14 +64,18 @@ Required CSV files in `data/raw/olist/`:
 
 ### 1. Configure Environment & Dependencies
 
+```bash
 cp .env.example .env
 set -a && source .env && set +a
 pip install -r requirements.txt
+```
 
 ### 2. Start PostgreSQL & MinIO
 
+```bash
 docker compose up -d postgres_oltp minio
 docker compose ps
+```
 
 In VS Code / Codespaces, forward the MinIO console port (e.g., `9001`) from the **PORTS** panel if you want to browse buckets visually. When pausing work, prefer `docker compose stop` over `docker compose down -v` so containers and local data stay intact.
 
@@ -77,31 +83,39 @@ In VS Code / Codespaces, forward the MinIO console port (e.g., `9001`) from the 
 
 Creates the 9 OLTP tables, truncates any existing rows, and streams the CSVs using PostgreSQL `COPY`:
 
+```bash
 python -m src.ingestion.seed_olist_postgres --data-dir data/raw/olist
+```
 
 ### 4. Extract a Table to Bronze Parquet (S3 / MinIO)
 
 Full extract (no watermark):
 
+```bash
 python -m src.ingestion.extract_postgres_olist \
   --table orders \
   --ingest-date 2026-12-24 \
   --bucket "${S3_BUCKET_NAME:-ecommerce-lakehouse-dev}"
+```
 
 Incremental extract (rows newer than watermark):
 
+```bash
 python -m src.ingestion.extract_postgres_olist \
   --table orders \
   --ingest-date 2026-12-24 \
   --watermark "2026-12-24T00:00:00+00:00" \
   --bucket "${S3_BUCKET_NAME:-ecommerce-lakehouse-dev}"
+```
 
 ### 5. Ingest Historical FX Rates (`BRL -> USD`)
 
+```bash
 python -m src.ingestion.fetch_fx_rates \
   --start-date 2026-02-08 \
   --end-date 2026-04-08 \
   --bucket "${S3_BUCKET_NAME:-ecommerce-lakehouse-dev}"
+```
 
 Output lands under `bronze/fx_rates/ingest_date=<end_date>/` with columns:
 `rate_date`, `base_currency`, `target_currency`, `exchange_rate`, `ingested_at_utc`.
@@ -110,9 +124,11 @@ Output lands under `bronze/fx_rates/ingest_date=<end_date>/` with columns:
 
 Deduplicates Bronze extracts using short table keys (`orders`, `order_items`, `order_payments`, `order_reviews`, `customers`, `sellers`, `products`, `geolocation`, `product_category_translation`), standardizes timestamps, trims string fields, and attaches daily BRL-to-USD rates via `merge_asof`:
 
+```bash
 python -m src.transformation.transform_silver \
   --bucket "${S3_BUCKET_NAME:-ecommerce-lakehouse-dev}" \
   --ingest-date 2026-12-24
+```
 
 Verified outputs (`ingest_date=2026-12-24`, 42 daily FX rows):
 
