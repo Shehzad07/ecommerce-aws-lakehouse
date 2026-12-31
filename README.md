@@ -21,6 +21,9 @@ ecommerce-aws-lakehouse/
 │   │   └── transform_silver.py     # Bronze-to-Silver deduplication, casts & BRL->USD FX joins
 │   └── utils/
 │       └── s3_client.py            # boto3 S3 / MinIO client & Parquet uploader
+├── tests/
+│   ├── __init__.py
+│   └── test_transform_silver.py    # pytest unit tests for Silver transformations & FX joins
 ├── .env.example                    # Environment variable template
 ├── docker-compose.yml              # Local PostgreSQL (postgres_oltp) & MinIO services
 ├── requirements.txt                # Python dependencies
@@ -36,8 +39,8 @@ ecommerce-aws-lakehouse/
 - [x] Docker Compose / MinIO object storage working locally (`ecommerce-lakehouse-dev`) with Bronze Parquet extracts for all 9 Olist tables (`ingest_date=2026-12-24`)
 - [x] Executed `fetch_fx_rates.py` (`2026-02-08` to `2026-04-08`) and verified Bronze Parquet output (`bronze/fx_rates/ingest_date=2026-04-08/fx_brl_usd_20261225T052342Z.parquet`, 42 rows x 5 columns)
 - [x] Implemented and ran Silver transformation layer (`src/transformation/transform_silver.py`) for `ingest_date=2026-12-24` with BRL-to-USD FX conversion (`price_usd`, `freight_value_usd`, `payment_value_usd`)
+- [x] Added `pytest` unit tests for Silver transformations & FX join edge cases (`tests/test_transform_silver.py`)
 - [ ] Review and apply Terraform configuration in `infra/` for AWS S3 / lakehouse provisioning
-- [ ] Add `pytest` unit tests for Silver transformations & FX join edge cases
 
 ---
 
@@ -143,6 +146,12 @@ Verified outputs (`ingest_date=2026-12-24`, 42 daily FX rows):
 | `products` | 32,951 |
 | `geolocation` | 720,154 |
 | `product_category_translation` | 71 |
+
+### 7. Run Unit Tests
+
+```bash
+pytest tests/test_transform_silver.py -v
+```
 
 ---
 
