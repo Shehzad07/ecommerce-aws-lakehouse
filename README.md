@@ -24,7 +24,8 @@ ecommerce-aws-lakehouse/
 │       └── s3_client.py            # boto3 S3 / MinIO client & Parquet uploader
 ├── tests/
 │   ├── __init__.py
-│   └── test_transform_silver.py    # pytest unit tests for Silver transformations & FX joins
+│   ├── test_transform_silver.py    # pytest unit tests for Silver transformations & FX joins
+│   └── test_transform_gold.py      # pytest unit tests for Gold analytics transformations
 ├── .env.example                    # Environment variable template
 ├── docker-compose.yml              # Local PostgreSQL (postgres_oltp) & MinIO services
 ├── requirements.txt                # Python dependencies
@@ -42,7 +43,7 @@ ecommerce-aws-lakehouse/
 - [x] Implemented and ran Silver transformation layer (`src/transformation/transform_silver.py`) for `ingest_date=2026-12-24` with BRL-to-USD FX conversion (`price_usd`, `freight_value_usd`, `payment_value_usd`)
 - [x] Added `pytest` unit tests for Silver transformations & FX join edge cases (`tests/test_transform_silver.py`)
 - [x] Implemented and ran Gold analytics transformation layer (`src/transformation/transform_gold.py`) for `ingest_date=2026-12-24` generating 4 analytical Parquet tables under `gold/`
-- [ ] Add `pytest` unit tests for Gold transformation layer (`tests/test_transform_gold.py`)
+- [x] Added `pytest` unit tests for Gold transformation layer (`tests/test_transform_gold.py`)
 - [ ] Review and apply Terraform configuration in `infra/` for AWS S3 / lakehouse provisioning
 
 ---
@@ -172,7 +173,7 @@ Verified outputs (`ingest_date=2026-12-24`):
 ### 8. Run Unit Tests
 
 ```bash
-pytest tests/test_transform_silver.py -v
+pytest -v
 ```
 
 ---
@@ -182,7 +183,7 @@ pytest tests/test_transform_silver.py -v
 - **Readable, explicit SQL:** Prefers straightforward `CREATE TABLE IF NOT EXISTS`, `TRUNCATE`, and `COPY` statements over complex dynamic SQL strings.
 - **UTF-8 BOM handling:** Uses `utf-8-sig` when reading Olist CSVs so headers like `product_category_name` match PostgreSQL column definitions cleanly.
 - **FX trading-day gaps:** Central-bank FX feeds omit weekends and holidays; Silver transformations apply `pd.merge_asof(..., direction="backward")` on normalized order purchase dates and fall back to the earliest rate for pre-window orders.
-- **Production improvements planned/noted:** Adding a persisted watermark state store, read-replica/chunked extraction, retry idempotency, CDC (e.g., Debezium) to capture hard deletes, and Gold layer `pytest` coverage.
+- **Production improvements planned/noted:** Adding a persisted watermark state store, read-replica/chunked extraction, retry idempotency, and CDC (e.g., Debezium) to capture hard deletes.
 
 ---
 
