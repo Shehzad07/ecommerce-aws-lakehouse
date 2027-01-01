@@ -114,4 +114,78 @@ python -m src.ingestion.extract_postgres_olist \
   --bucket "${S3_BUCKET_NAME:-ecommerce-lakehouse-dev}"
 ```
 
-### 5. Ingest Historical FX Rates
+### 5. Ingest Historical FX Rates (`BRL -> USD`)
+
+```bash
+python -m src.ingestion.fetch_fx_rates \
+  --start-date 2026-02-08 \
+  --end-date 2026-04-08 \
+  --bucket "${S3_BUCKET_NAME:-ecommerce-lakehouse-dev}"
+```
+
+Output lands under `bronze/fx_rates/ingest_date=<end_date>/` with columns:
+`rate_date`, `base_currency`, `target_currency`, `exchange_rate`, `ingested_at_utc`.
+
+### 6. Transform Bronze to Silver Parquet
+
+Deduplicates Bronze extracts using short table keys (`orders`, `order_items`, `order_payments`, `order_reviews`, `customers`, `sellers`, `products`, `geolocation`, `product_category_translation`), standardizes timestamps, trims string fields, and attaches daily BRL-to-USD rates via `merge_asof`:
+
+```bash
+python -m src.transformation.transform_silver \
+  --bucket "${S3_BUCKET_NAME:-ecommerce-lakehouse-dev}" \
+  --ingest-date 2026-12-24
+```
+
+Verified outputs (`ingest_date=2026-12-24`, 42 daily FX rows):
+
+| Table | Silver Row Count |
+| --- | ---: |
+| `orders` | 99,441 |
+| `order_items` | 112,650 |
+| `order_payments` | 103,886 |
+| `order_reviews` | 99,224 |
+| `customers` | 99,441 |
+| `sellers` | 3,095 |
+| `products` | 32,951 |
+| `geolocation` | 720,154 |
+| `product_category_translation` | 71 |
+
+### 7. Transform Silver to Gold Parquet (Analytics Layer)
+
+Builds 4 analytical Parquet tables under `gold/<table_name>/ingest_date=<YYYY-MM-DD>/`:
+
+```bash
+python -m src.transformation.transform_gold \
+  --ingest-date 2026-12-24 \
+  --bucket "${S3_BUCKET_NAME:-ecommerce-lakehouse-dev}"
+```
+
+Verified outputs (`ingest_date=2026-12-24`):
+
+| Gold Table | Row Count | Description |
+| --- | ---: | --- |
+| `gold_daily_revenue_usd` | 634 | Daily GMV, item price, freight, payment totals in USD, order count, and average order value |
+| `gold_category_performance` | 74 | Revenue and freight in USD, item/order volume, and average review scores by category |
+| `gold_payment_mix` | 5 | Transaction counts, order counts, `payment_value_usd`, and share (%) by `payment_type` |
+| `gold_delivery_sla` | 409 | Delivered vs. estimated delivery delta (days) and on-time rate (%) by seller/customer state |
+
+### 8. Run Unit Tests
+
+```bash
+pytest tests/test_transform_silver.py -v
+```
+
+---
+
+## Design Notes & Trade-offs
+
+- **Readable, explicit SQL:** Prefers straightforward `CREATE TABLE IF NOT EXISTS`, `TRUNCATE`, and `COPY` statements over complex dynamic SQL strings.
+- **UTF-8 BOM handling:** Uses `utf-8-sig` when reading Olist CSVs so headers like `product_category_name` match PostgreSQL column definitions cleanly.
+- **FX trading-day gaps:** Central-bank FX feeds omit weekends and holidays; Silver transformations apply `pd.merge_asof(..., direction="backward")` on normalized order purchase dates and fall back to the earliest rate for pre-window orders.
+- **Production improvements planned/noted:** Adding a persisted watermark state store, read-replica/chunked extraction, retry idempotency, CDC (e.g., Debezium) to capture hard deletes, and Gold layer `pytest` coverage.
+
+---
+
+## License
+
+See [LICENSE](LICENSE) for details.
